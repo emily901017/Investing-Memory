@@ -1,6 +1,5 @@
 import { ArrowRight, Sparkles } from 'lucide-react'
 import {
-  defaultThesisSummary,
   formatDateSlash,
   stanceConfig,
 } from '../data/mockRepository'
@@ -44,7 +43,7 @@ export function ThesisView({
             </span>
           </div>
           <p className="mt-2 text-sm font-medium leading-relaxed text-slate-700">
-            「{defaultThesisSummary}」
+            「{stock.thesisSummary}」
           </p>
           <p className="mt-1 text-xs text-slate-500">
             點選下方任一時間軸節點，即可在右側檢視完整判斷理由、風險因子與 KOL 原始紀錄。

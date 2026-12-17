@@ -1,5 +1,12 @@
 import { formatDateSlash, formatYearMonth, stanceConfig } from '../data/mockRepository'
-import type { DecisionRecord, Stance } from '../types/decision'
+import type { DecisionRecord, Stance, StockInfo } from '../types/decision'
+
+export interface AnswerContext {
+  /** 目前檢視的標的；records 只包含這支股票的紀錄 */
+  stock: StockInfo
+  /** 所有追蹤中的標的，用來辨識問題是否在問另一支股票 */
+  allStocks: StockInfo[]
+}
 
 export interface GroundedAnswer {
   content: string
@@ -21,7 +28,7 @@ const EVOLUTION_PATTERN =
 
 const STOP_PHRASES = [
   '為什麼', '為何', '是什麼', '什麼', '哪些', '怎麼', '如何', '請問', '可以', '目前', '過去',
-  '現在', '台積電', '投資', '紀錄', '觀點', '看法', '覺得', '認為', '有沒有', '是不是',
+  '現在', '投資', '紀錄', '觀點', '看法', '覺得', '認為', '有沒有', '是不是',
   '關於', '這個', '那個', '今天', '一下', '你的', '我的', '你們',
 ]
 
@@ -57,9 +64,11 @@ function insufficient(content: string): GroundedAnswer {
   return { content, citations: [], insufficientEvidence: true }
 }
 
-function extractKeywords(question: string): string[] {
+function extractKeywords(question: string, stock: StockInfo): string[] {
   let cleaned = question
-  for (const phrase of STOP_PHRASES) cleaned = cleaned.split(phrase).join(' ')
+  for (const phrase of [...STOP_PHRASES, stock.name, stock.ticker]) {
+    cleaned = cleaned.split(phrase).join(' ')
+  }
 
   const ascii = (cleaned.match(/[A-Za-z]{2,}/g) || []).map((t) => t.toLowerCase())
   const bigrams: string[] = []
@@ -156,8 +165,10 @@ function answerSingleRecord(target: DecisionRecord, sorted: DecisionRecord[]): G
 
 export function generateGroundedAnswer(
   rawQuestion: string,
-  records: DecisionRecord[]
+  records: DecisionRecord[],
+  context: AnswerContext
 ): GroundedAnswer {
+  const { stock, allStocks } = context
   const question = rawQuestion.trim()
   if (!question || records.length === 0) {
     return insufficient('目前的歷史決策紀錄沒有足夠資料可以回答這個問題。')
@@ -166,6 +177,19 @@ export function generateGroundedAnswer(
   const sorted = [...records].sort((a, b) => a.date.localeCompare(b.date))
   const first = sorted[0]
   const latest = sorted[sorted.length - 1]
+
+  // 0. 問到另一支追蹤中的股票：請使用者切換，而不是拿目前標的的紀錄回答
+  const otherStock = allStocks.find(
+    (s) =>
+      s.ticker !== stock.ticker &&
+      (question.includes(s.name) || question.includes(s.ticker)) &&
+      !question.includes(stock.name)
+  )
+  if (otherStock) {
+    return insufficient(
+      `目前檢視的是「${stock.name}（${stock.ticker}）」的決策紀錄，你的問題提到的是「${otherStock.name}（${otherStock.ticker}）」。\n\n請先在上方的追蹤標的選單切換到「${otherStock.name}」再提問，系統不會用其他標的的紀錄回答。`
+    )
+  }
 
   // 1. 紀錄範圍外：價格、財務數字、操作建議、其他標的
   const unsupported = question.match(UNSUPPORTED_TOPIC_PATTERN)
@@ -179,7 +203,7 @@ export function generateGroundedAnswer(
   const trade = question.match(TRADE_ACTION_PATTERN)
   if (trade && !appearsInRecords(trade[0], sorted)) {
     return insufficient(
-      `目前的歷史決策紀錄中，沒有任何與「${trade[0]}」相關的交易、持股或績效資料。\n\n這個知識庫保存的是投資觀點、判斷理由與信心程度，而不是實際交易紀錄；因此無法確認是否發生過「${trade[0]}」，系統也不會替創作者推測。\n\n如果你想了解的是觀點如何改變，可以詢問「為什麼你從看好台積電轉為觀望？」。`
+      `目前的歷史決策紀錄中，沒有任何與「${trade[0]}」相關的交易、持股或績效資料。\n\n這個知識庫保存的是投資觀點、判斷理由與信心程度，而不是實際交易紀錄；因此無法確認是否發生過「${trade[0]}」，系統也不會替創作者推測。\n\n如果你想了解的是觀點如何改變，可以詢問「${stock.suggestedQuestions[0]}」。`
     )
   }
 
@@ -233,7 +257,8 @@ export function generateGroundedAnswer(
       if (rec.id === 'decision_003') {
         return `${ym}（${label}，信心 ${rec.confidence}%）：並未完全否定長期成長邏輯，但選擇保留觀察，等待更多獲利與產業資訊以確認原始假設。原文：「觀望的意思不是看空，而是我承認目前的資訊不足以支持我做出更明確的判斷。」`
       }
-      return `${ym}（${label}，信心 ${rec.confidence}%）：${rec.thesis}`
+      const quote = rec.excerpt ? `原文：「${rec.excerpt}」` : ''
+      return `${ym}（${label}，信心 ${rec.confidence}%）：${rec.thesis}${quote}`
     })
 
     const hasOnlyDefaultThree =
@@ -273,7 +298,7 @@ export function generateGroundedAnswer(
     })
 
     return {
-      content: `根據歷史決策紀錄，投資人關注的風險隨階段而有所不同，從早期的產業面風險逐步聚焦到估值與預期落差：\n\n${blocks.join('\n\n')}\n\n需留意的是，以上僅為紀錄中明確寫出的風險；現有資料並未提供各項風險的發生機率、量化影響或實際財務數據。`,
+      content: `根據歷史決策紀錄，投資人在各階段寫下的風險如下：\n\n${blocks.join('\n\n')}\n\n需留意的是，以上僅為紀錄中明確寫出的風險；現有資料並未提供各項風險的發生機率、量化影響或實際財務數據。`,
       citations: withRisks.map((r) => r.id),
       insufficientEvidence: false,
     }
@@ -281,7 +306,8 @@ export function generateGroundedAnswer(
 
   // 7. 尚未驗證的原始假設（建議問題 3）
   if (/假設|驗證|確認|證實|等待|還沒有|還沒/.test(question)) {
-    const initial = sorted.find((r) => r.id === 'decision_001') ?? first
+    // 原始看好假設：第一筆看好的紀錄，沒有就用第一筆
+    const initial = sorted.find((r) => r.stance === 'bullish') ?? first
     const watchRec = [...sorted].reverse().find((r) => /驗證|證據|假設/.test(r.originalNote)) ?? latest
     const pending = findSentences(watchRec, /^第[一二三]|證據/, 3)
     const pendingBlock = pending.length
@@ -324,7 +350,7 @@ export function generateGroundedAnswer(
     if (relevant.length > 0) {
       const lines = relevant.flatMap((x) => quoteLines(x.r, x.quotes))
       return {
-        content: `從歷史紀錄來看，投資人對 AI 與長期成長邏輯並未完全否定，但態度逐漸轉向審慎驗證：\n\n${lines.join('\n')}`,
+        content: `以下是原文中與「${techTerm[0]}」相關的說法：\n\n${lines.join('\n')}`,
         citations: relevant.map((x) => x.r.id),
         insufficientEvidence: false,
       }
@@ -336,7 +362,7 @@ export function generateGroundedAnswer(
   if (pick) return answerSingleRecord(pick, sorted)
 
   // 11. 原文逐句檢索：每句至少命中 2 個關鍵詞才採用，避免單一常見字誤判
-  const keywords = extractKeywords(question)
+  const keywords = extractKeywords(question, stock)
   const hits = sorted.flatMap((r) =>
     splitSentences(r.originalNote)
       .map((s) => ({
@@ -362,6 +388,6 @@ export function generateGroundedAnswer(
 
   // 12. 證據不足
   return insufficient(
-    '目前的歷史決策紀錄中沒有足夠證據可以回答這個問題。\n\n現有知識庫僅收錄「價值投資研究室」針對台積電（2330）保存的決策紀錄，無法對紀錄以外的市場消息、個股或未記載假設做出推論。你可以嘗試詢問觀點為何轉變、過去關注的風險，或尚未驗證的投資假設。'
+    `目前的歷史決策紀錄中沒有足夠證據可以回答這個問題。\n\n目前的知識範圍僅限「價值投資研究室」針對${stock.name}（${stock.ticker}）保存的決策紀錄，無法對紀錄以外的市場消息、個股或未記載假設做出推論。你可以嘗試詢問觀點為何轉變、過去關注的風險，或尚未驗證的投資假設。`
   )
 }

@@ -3,8 +3,6 @@ import type { CreatorProfile, DecisionRecord, Stance, StockInfo } from '../types
 
 export const creatorProfile: CreatorProfile = rawMockData.creator
 export const availableStocks: StockInfo[] = rawMockData.stocks
-export const suggestedQuestions: string[] = rawMockData.suggestedQuestions
-export const defaultThesisSummary: string = rawMockData.thesisSummary
 export const initialDecisionRecords: DecisionRecord[] = rawMockData.decisions as DecisionRecord[]
 
 export const stanceConfig: Record<

@@ -36,6 +36,12 @@ export interface StockInfo {
   exchange: string
   sector: string
   tag: string
+  logoChar: string
+  /** 系統歸納的觀點演進摘要 */
+  thesisSummary: string
+  suggestedQuestions: string[]
+  /** 創作者工作區的範例筆記 */
+  sampleNote: string
 }
 
 export interface ChatMessage {

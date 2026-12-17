@@ -84,7 +84,7 @@ export function DecisionDetailPanel({
         <div className="flex items-center justify-between border-b border-slate-100 pb-4">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-navy-900 text-sm font-bold text-white">
-              台
+              {record.company.slice(0, 1)}
             </div>
             <div>
               <div className="text-sm font-bold text-navy-900">

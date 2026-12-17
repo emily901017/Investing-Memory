@@ -6,7 +6,6 @@ import {
   TrendingUp,
 } from 'lucide-react'
 import {
-  defaultThesisSummary,
   formatDateSlash,
   stanceConfig,
 } from '../data/mockRepository'
@@ -25,6 +24,7 @@ export function OverviewCards({ stock, records }: OverviewCardsProps) {
 
   const firstCfg = stanceConfig[first.stance]
   const latestCfg = stanceConfig[latest.stance]
+  const userCreatedCount = sorted.filter((r) => r.isUserCreated).length
 
   return (
     <section aria-label="標的與立場總覽" className="space-y-4">
@@ -39,7 +39,7 @@ export function OverviewCards({ stock, records }: OverviewCardsProps) {
           </div>
           <div className="mt-3 flex items-center gap-3">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-navy-900 text-lg font-bold text-white">
-              台
+              {stock.logoChar}
             </div>
             <div className="min-w-0">
               <div className="flex items-baseline gap-2">
@@ -139,10 +139,10 @@ export function OverviewCards({ stock, records }: OverviewCardsProps) {
             AI 觀點演進摘要
           </span>
           <p className="text-sm font-medium text-slate-700">
-            「{defaultThesisSummary}」
-            {sorted.length > 3 && (
+            「{stock.thesisSummary}」
+            {userCreatedCount > 0 && (
               <span className="ml-2 text-xs font-normal text-slate-500">
-                （已納入創作者新增之 {sorted.length - 3} 筆本機紀錄）
+                （另有創作者新增之 {userCreatedCount} 筆本機紀錄，未納入此摘要）
               </span>
             )}
           </p>

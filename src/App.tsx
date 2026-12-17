@@ -12,7 +12,6 @@ import {
   availableStocks,
   formatDateSlash,
   initialDecisionRecords,
-  suggestedQuestions,
 } from './data/mockRepository'
 import type { ActiveTab, ChatMessage, DecisionRecord } from './types/decision'
 import { generateGroundedAnswer } from './utils/qaEngine'
@@ -42,15 +41,14 @@ export default function App() {
   const [selectedTicker, setSelectedTicker] = useState<string>(
     availableStocks[0].ticker
   )
-  const [selectedRecordId, setSelectedRecordId] = useState<string>(
-    initialDecisionRecords[initialDecisionRecords.length - 1].id
-  )
+  // 實際顯示的紀錄會在下方依目前標的回退到最新一筆
+  const [selectedRecordId, setSelectedRecordId] = useState<string>('')
   const [detailOpen, setDetailOpen] = useState<boolean>(true)
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false)
 
-  // Grounded Q&A state
-  const [messages, setMessages] = useState<ChatMessage[]>([])
+  // Grounded Q&A state：每支股票各自保留一段對話
+  const [messagesByTicker, setMessagesByTicker] = useState<Record<string, ChatMessage[]>>({})
   const [questionInput, setQuestionInput] = useState<string>('')
 
   const sortedRecords = useMemo(
@@ -65,15 +63,29 @@ export default function App() {
     [selectedTicker]
   )
 
-  const selectedRecord = useMemo(
-    () =>
-      sortedRecords.find((r) => r.id === selectedRecordId) ??
-      sortedRecords[sortedRecords.length - 1] ??
-      null,
-    [sortedRecords, selectedRecordId]
+  const stockRecords = useMemo(
+    () => sortedRecords.filter((r) => r.stock === currentStock.ticker),
+    [sortedRecords, currentStock]
   )
 
-  const latestDate = sortedRecords[sortedRecords.length - 1]?.date ?? '2026-12-10'
+  const messages = messagesByTicker[currentStock.ticker] ?? []
+
+  const selectedRecord = useMemo(
+    () =>
+      stockRecords.find((r) => r.id === selectedRecordId) ??
+      stockRecords[stockRecords.length - 1] ??
+      null,
+    [stockRecords, selectedRecordId]
+  )
+
+  const latestDate = stockRecords[stockRecords.length - 1]?.date ?? ''
+
+  const handleSelectTicker = (ticker: string) => {
+    setSelectedTicker(ticker)
+    setSelectedRecordId('')
+    setDrawerOpen(false)
+    setQuestionInput('')
+  }
 
   const handleSelectTimelineRecord = (record: DecisionRecord) => {
     setSelectedRecordId(record.id)
@@ -89,7 +101,10 @@ export default function App() {
       minute: '2-digit',
     })
 
-    const grounded = generateGroundedAnswer(trimmed, sortedRecords)
+    const grounded = generateGroundedAnswer(trimmed, stockRecords, {
+      stock: currentStock,
+      allStocks: availableStocks,
+    })
 
     const userMsg: ChatMessage = {
       id: `user_${Date.now()}`,
@@ -107,13 +122,17 @@ export default function App() {
       timestamp: now,
     }
 
-    setMessages((prev) => [...prev, userMsg, assistantMsg])
+    const ticker = currentStock.ticker
+    setMessagesByTicker((prev) => ({
+      ...prev,
+      [ticker]: [...(prev[ticker] ?? []), userMsg, assistantMsg],
+    }))
     setQuestionInput('')
     setActiveTab('ask')
   }
 
   const handleOpenCitation = (recordId: string) => {
-    const exists = sortedRecords.some((r) => r.id === recordId)
+    const exists = stockRecords.some((r) => r.id === recordId)
     if (!exists) return
     setSelectedRecordId(recordId)
     setDrawerOpen(true)
@@ -144,7 +163,7 @@ export default function App() {
             setDetailOpen(true)
           }
         }}
-        recordCount={sortedRecords.length}
+        recordCount={stockRecords.length}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
       />
@@ -157,7 +176,7 @@ export default function App() {
             <TopHeader
               activeTab={activeTab}
               selectedTicker={selectedTicker}
-              onSelectTicker={setSelectedTicker}
+              onSelectTicker={handleSelectTicker}
               onOpenMobileMenu={() => setMobileMenuOpen(true)}
             />
 
@@ -209,7 +228,7 @@ export default function App() {
               {activeTab === 'dashboard' && (
                 <DashboardView
                   stock={currentStock}
-                  records={sortedRecords}
+                  records={stockRecords}
                   selectedRecordId={selectedRecord?.id ?? null}
                   onSelectRecord={handleSelectTimelineRecord}
                   onNavigateTab={(tab) => {
@@ -223,23 +242,26 @@ export default function App() {
               {activeTab === 'thesis' && (
                 <ThesisView
                   stock={currentStock}
-                  records={sortedRecords}
+                  records={stockRecords}
                   selectedRecordId={selectedRecord?.id ?? null}
                   onSelectRecord={handleSelectTimelineRecord}
                   onAskAboutEvolution={() =>
-                    handleSubmitQuestion(suggestedQuestions[0])
+                    handleSubmitQuestion(currentStock.suggestedQuestions[0])
                   }
                 />
               )}
 
               {activeTab === 'ask' && (
                 <AskInvestorView
-                  records={sortedRecords}
+                  stock={currentStock}
+                  records={stockRecords}
                   messages={messages}
                   questionInput={questionInput}
                   onChangeInput={setQuestionInput}
                   onSubmitQuestion={handleSubmitQuestion}
-                  onClearMessages={() => setMessages([])}
+                  onClearMessages={() =>
+                    setMessagesByTicker((prev) => ({ ...prev, [currentStock.ticker]: [] }))
+                  }
                   onOpenCitation={handleOpenCitation}
                   activeCitedId={drawerOpen ? selectedRecord?.id ?? null : null}
                 />
@@ -247,7 +269,8 @@ export default function App() {
 
               {activeTab === 'creator' && (
                 <CreatorWorkspaceView
-                  existingCount={sortedRecords.length}
+                  stock={currentStock}
+                  existingCount={records.length}
                   onSaveRecord={handleSaveNewRecord}
                   onViewSavedInTimeline={handleViewInTimeline}
                 />

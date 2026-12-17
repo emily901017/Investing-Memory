@@ -9,7 +9,6 @@ import {
 } from 'lucide-react'
 import {
   formatDateSlash,
-  suggestedQuestions,
 } from '../data/mockRepository'
 import type { ActiveTab, DecisionRecord, StockInfo } from '../types/decision'
 import { DecisionTimeline } from './DecisionTimeline'
@@ -110,7 +109,7 @@ export function DashboardView({
           {/* Suggested Questions — immediately submits & opens Ask view */}
           <div className="mt-4 space-y-2">
             <div className="text-[11px] font-semibold text-slate-400">建議問題</div>
-            {suggestedQuestions.map((q) => (
+            {stock.suggestedQuestions.map((q) => (
               <button
                 key={q}
                 type="button"

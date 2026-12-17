@@ -10,7 +10,7 @@ import {
   Sparkles,
 } from 'lucide-react'
 import { formatDateSlash, stanceConfig } from '../data/mockRepository'
-import type { DecisionRecord, Stance } from '../types/decision'
+import type { DecisionRecord, Stance, StockInfo } from '../types/decision'
 import {
   createRecordFromDraft,
   parseDecisionNote,
@@ -19,15 +19,14 @@ import {
 import { StanceBadge } from './StanceBadge'
 
 interface CreatorWorkspaceViewProps {
+  stock: StockInfo
   existingCount: number
   onSaveRecord: (record: DecisionRecord) => void
   onViewSavedInTimeline: (record: DecisionRecord) => void
 }
 
-const SAMPLE_NOTE =
-  '持續追蹤先進製程產能與 AI 客戶需求，長期競爭優勢仍在，但近期仍需留意資本支出節奏與海外擴廠成本壓力，現階段維持審慎觀望，等待下一季獲利品質確認。'
-
 export function CreatorWorkspaceView({
+  stock,
   existingCount,
   onSaveRecord,
   onViewSavedInTimeline,
@@ -48,7 +47,7 @@ export function CreatorWorkspaceView({
   }
 
   const handleFillSample = () => {
-    setRawNote(SAMPLE_NOTE)
+    setRawNote(stock.sampleNote)
     setDraft(null)
     setLastSaved(null)
   }
@@ -67,7 +66,7 @@ export function CreatorWorkspaceView({
         .filter(Boolean),
     }
 
-    const newRecord = createRecordFromDraft(finalizedDraft, existingCount + 1)
+    const newRecord = createRecordFromDraft(finalizedDraft, existingCount + 1, stock)
     onSaveRecord(newRecord)
     setLastSaved(newRecord)
     setDraft(null)
@@ -87,7 +86,7 @@ export function CreatorWorkspaceView({
                 Creator Workspace · KOL Decision Input
               </div>
               <h2 className="mt-1 text-base font-bold text-navy-900">
-                新增投資決策紀錄（台積電 2330）
+                新增投資決策紀錄（{stock.name} {stock.ticker}）
               </h2>
             </div>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600">
@@ -226,7 +225,7 @@ export function CreatorWorkspaceView({
             <div className="mt-5 space-y-4">
               {/* Preview header meta */}
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3.5 py-2.5 text-xs">
-                <span className="font-semibold text-navy-900">台積電 · 2330</span>
+                <span className="font-semibold text-navy-900">{stock.name} · {stock.ticker}</span>
                 <StanceBadge stance={draft.stance} />
               </div>
 

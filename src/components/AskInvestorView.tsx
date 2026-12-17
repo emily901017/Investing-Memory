@@ -12,12 +12,12 @@ import {
 import {
   formatDateSlash,
   stanceConfig,
-  suggestedQuestions,
 } from '../data/mockRepository'
-import type { ChatMessage, DecisionRecord } from '../types/decision'
+import type { ChatMessage, DecisionRecord, StockInfo } from '../types/decision'
 import { StanceBadge } from './StanceBadge'
 
 interface AskInvestorViewProps {
+  stock: StockInfo
   records: DecisionRecord[]
   messages: ChatMessage[]
   questionInput: string
@@ -29,6 +29,7 @@ interface AskInvestorViewProps {
 }
 
 export function AskInvestorView({
+  stock,
   records,
   messages,
   questionInput,
@@ -39,6 +40,7 @@ export function AskInvestorView({
   activeCitedId,
 }: AskInvestorViewProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null)
+  const boundaryQuestion = `${stock.name}今年的合理目標價是多少元？現在可以買進嗎？`
   const sortedRecords = [...records].sort((a, b) => a.date.localeCompare(b.date))
   const recordById = Object.fromEntries(sortedRecords.map((r) => [r.id, r]))
 
@@ -110,7 +112,7 @@ export function AskInvestorView({
               </p>
 
               <div className="mt-6 grid w-full gap-2.5 text-left">
-                {suggestedQuestions.map((q) => (
+                {stock.suggestedQuestions.map((q) => (
                   <button
                     key={q}
                     type="button"
@@ -238,7 +240,7 @@ export function AskInvestorView({
         {messages.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-2.5">
             <span className="text-[11px] font-semibold text-slate-400">建議提問：</span>
-            {suggestedQuestions.map((q) => (
+            {stock.suggestedQuestions.map((q) => (
               <button
                 key={q}
                 type="button"
@@ -295,7 +297,7 @@ export function AskInvestorView({
             Knowledge Scope
           </div>
           <h3 className="mt-1 text-base font-bold text-navy-900">
-            台積電 (2330) 知識庫範圍
+            {stock.name} ({stock.ticker}) 知識庫範圍
           </h3>
           <p className="mt-1 text-xs leading-relaxed text-slate-500">
             AI 助理僅檢索以下 {sortedRecords.length} 筆歷史決策紀錄。點選任一紀錄即可在右側開啟原文檢視。
@@ -347,10 +349,10 @@ export function AskInvestorView({
           </p>
           <button
             type="button"
-            onClick={() => onSubmitQuestion('台積電今年的合理目標價是多少元？現在可以買進嗎？')}
+            onClick={() => onSubmitQuestion(boundaryQuestion)}
             className="mt-3 flex w-full items-center justify-between gap-2 rounded-lg border border-dashed border-slate-300 bg-slate-50/80 px-3 py-2.5 text-left text-xs font-medium text-slate-700 transition-colors hover:border-navy-700 hover:bg-white hover:text-navy-900"
           >
-            <span>台積電今年的合理目標價是多少元？現在可以買進嗎？</span>
+            <span>{boundaryQuestion}</span>
             <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-400" />
           </button>
         </div>

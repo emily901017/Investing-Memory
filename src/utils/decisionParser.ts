@@ -1,4 +1,4 @@
-import type { DecisionRecord, Stance } from '../types/decision'
+import type { DecisionRecord, Stance, StockInfo } from '../types/decision'
 
 export interface ParsedDecisionDraft {
   date: string
@@ -94,13 +94,14 @@ export function parseDecisionNote(rawNote: string, existingCount: number): Parse
 
 export function createRecordFromDraft(
   draft: ParsedDecisionDraft,
-  nextIndex: number
+  nextIndex: number,
+  stock: StockInfo
 ): DecisionRecord {
   const padded = String(nextIndex).padStart(3, '0')
   return {
     id: `decision_${padded}`,
-    stock: '2330',
-    company: '台積電',
+    stock: stock.ticker,
+    company: stock.name,
     date: draft.date,
     stance: draft.stance,
     confidence: Math.max(0, Math.min(100, Math.round(draft.confidence))),
