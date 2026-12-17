@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Clock3, Sparkles } from 'lucide-react'
 import { AskInvestorView } from './components/AskInvestorView'
 import { CreatorWorkspaceView } from './components/CreatorWorkspaceView'
@@ -14,7 +14,12 @@ import {
   initialDecisionRecords,
 } from './data/mockRepository'
 import type { ActiveTab, ChatMessage, DecisionRecord } from './types/decision'
-import { generateGroundedAnswer } from './utils/qaEngine'
+import { askAi, fetchAiStatus, type AiStatus } from './utils/aiClient'
+import {
+  checkGuardrails,
+  generateGroundedAnswer,
+  type GroundedAnswer,
+} from './utils/qaEngine'
 
 const pageMeta: Record<ActiveTab, { title: string; subtitle: string }> = {
   dashboard: {
@@ -50,6 +55,12 @@ export default function App() {
   // Grounded Q&A state：每支股票各自保留一段對話
   const [messagesByTicker, setMessagesByTicker] = useState<Record<string, ChatMessage[]>>({})
   const [questionInput, setQuestionInput] = useState<string>('')
+  const [isAnswering, setIsAnswering] = useState(false)
+  const [aiStatus, setAiStatus] = useState<AiStatus>({ enabled: false, model: null })
+
+  useEffect(() => {
+    fetchAiStatus().then(setAiStatus)
+  }, [])
 
   const sortedRecords = useMemo(
     () => [...records].sort((a, b) => a.date.localeCompare(b.date)),
@@ -92,43 +103,96 @@ export default function App() {
     setDetailOpen(true)
   }
 
-  const handleSubmitQuestion = (rawQuestion: string) => {
+  const appendMessages = (ticker: string, ...items: ChatMessage[]) => {
+    setMessagesByTicker((prev) => ({
+      ...prev,
+      [ticker]: [...(prev[ticker] ?? []), ...items],
+    }))
+  }
+
+  const replaceMessage = (ticker: string, id: string, next: ChatMessage) => {
+    setMessagesByTicker((prev) => ({
+      ...prev,
+      [ticker]: (prev[ticker] ?? []).map((m) => (m.id === id ? next : m)),
+    }))
+  }
+
+  const handleSubmitQuestion = async (rawQuestion: string) => {
     const trimmed = rawQuestion.trim()
-    if (!trimmed) return
+    if (!trimmed || isAnswering) return
 
     const now = new Date().toLocaleTimeString('zh-TW', {
       hour: '2-digit',
       minute: '2-digit',
     })
-
-    const grounded = generateGroundedAnswer(trimmed, stockRecords, {
-      stock: currentStock,
-      allStocks: availableStocks,
-    })
+    // 送出當下的標的與紀錄；回覆抵達前切換股票，回答仍歸在原本那支股票
+    const ticker = currentStock.ticker
+    const stock = currentStock
+    const recordsAtAsk = stockRecords
+    const context = { stock, allStocks: availableStocks }
+    const stamp = Date.now()
 
     const userMsg: ChatMessage = {
-      id: `user_${Date.now()}`,
+      id: `user_${stamp}`,
       role: 'user',
       content: trimmed,
       timestamp: now,
     }
-
-    const assistantMsg: ChatMessage = {
-      id: `assistant_${Date.now() + 1}`,
+    const assistantId = `assistant_${stamp}`
+    const toMessage = (
+      answer: GroundedAnswer,
+      engine: NonNullable<ChatMessage['engine']>
+    ): ChatMessage => ({
+      id: assistantId,
       role: 'assistant',
-      content: grounded.content,
-      citations: grounded.citations,
-      insufficientEvidence: grounded.insufficientEvidence,
+      content: answer.content,
+      citations: answer.citations,
+      insufficientEvidence: answer.insufficientEvidence,
       timestamp: now,
-    }
+      engine,
+    })
 
-    const ticker = currentStock.ticker
-    setMessagesByTicker((prev) => ({
-      ...prev,
-      [ticker]: [...(prev[ticker] ?? []), userMsg, assistantMsg],
-    }))
     setQuestionInput('')
     setActiveTab('ask')
+
+    // 1. 本機安全檢查：被擋下的問題不會送到 OpenAI
+    const blocked = checkGuardrails(trimmed, recordsAtAsk, context)
+    if (blocked) {
+      appendMessages(ticker, userMsg, toMessage(blocked, 'guardrail'))
+      return
+    }
+
+    // 2. 沒有設定 key：使用本機規則引擎
+    if (!aiStatus.enabled) {
+      appendMessages(
+        ticker,
+        userMsg,
+        toMessage(generateGroundedAnswer(trimmed, recordsAtAsk, context), 'local')
+      )
+      return
+    }
+
+    // 3. OpenAI 依據原文回答；失敗時改用本機規則
+    appendMessages(ticker, userMsg, {
+      id: assistantId,
+      role: 'assistant',
+      content: '',
+      timestamp: now,
+      pending: true,
+    })
+    setIsAnswering(true)
+    try {
+      const answer = await askAi(trimmed, stock, recordsAtAsk)
+      replaceMessage(ticker, assistantId, toMessage(answer, 'ai'))
+    } catch {
+      replaceMessage(
+        ticker,
+        assistantId,
+        toMessage(generateGroundedAnswer(trimmed, recordsAtAsk, context), 'fallback')
+      )
+    } finally {
+      setIsAnswering(false)
+    }
   }
 
   const handleOpenCitation = (recordId: string) => {
@@ -256,6 +320,8 @@ export default function App() {
                   stock={currentStock}
                   records={stockRecords}
                   messages={messages}
+                  aiStatus={aiStatus}
+                  isAnswering={isAnswering}
                   questionInput={questionInput}
                   onChangeInput={setQuestionInput}
                   onSubmitQuestion={handleSubmitQuestion}

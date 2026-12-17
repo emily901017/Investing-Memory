@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   BookOpen,
   FileText,
+  Loader2,
   Send,
   ShieldCheck,
   Sparkles,
@@ -14,12 +15,15 @@ import {
   stanceConfig,
 } from '../data/mockRepository'
 import type { ChatMessage, DecisionRecord, StockInfo } from '../types/decision'
+import type { AiStatus } from '../utils/aiClient'
 import { StanceBadge } from './StanceBadge'
 
 interface AskInvestorViewProps {
   stock: StockInfo
   records: DecisionRecord[]
   messages: ChatMessage[]
+  aiStatus: AiStatus
+  isAnswering: boolean
   questionInput: string
   onChangeInput: (val: string) => void
   onSubmitQuestion: (question: string) => void
@@ -28,10 +32,19 @@ interface AskInvestorViewProps {
   activeCitedId: string | null
 }
 
+const engineLabel: Record<NonNullable<ChatMessage['engine']>, string> = {
+  ai: 'OpenAI 依據原文生成',
+  local: '本機規則依據紀錄整理',
+  guardrail: '本機安全檢查',
+  fallback: 'AI 暫時無法使用 · 改用本機規則',
+}
+
 export function AskInvestorView({
   stock,
   records,
   messages,
+  aiStatus,
+  isAnswering,
   questionInput,
   onChangeInput,
   onSubmitQuestion,
@@ -52,7 +65,7 @@ export function AskInvestorView({
 
   const handleFormSubmit = (e: FormEvent) => {
     e.preventDefault()
-    if (!questionInput.trim()) return
+    if (!questionInput.trim() || isAnswering) return
     onSubmitQuestion(questionInput)
   }
 
@@ -75,9 +88,20 @@ export function AskInvestorView({
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${
+                aiStatus.enabled
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                  : 'border-slate-200 bg-slate-50 text-slate-600'
+              }`}
+              title={
+                aiStatus.enabled
+                  ? '由 OpenAI 依據原文回答；範圍外問題由本機安全檢查直接拒答'
+                  : '未設定 OPENAI_API_KEY，使用本機規則引擎'
+              }
+            >
               <ShieldCheck className="h-3.5 w-3.5" />
-              僅依據歷史紀錄回答
+              {aiStatus.enabled ? `OpenAI 模式 · ${aiStatus.model}` : '本機規則模式'}
             </span>
             {messages.length > 0 && (
               <button
@@ -117,6 +141,7 @@ export function AskInvestorView({
                     key={q}
                     type="button"
                     onClick={() => onSubmitQuestion(q)}
+                    disabled={isAnswering}
                     className="group flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-navy-900 shadow-2xs transition-all hover:border-navy-700 hover:bg-slate-50"
                   >
                     <span>{q}</span>
@@ -147,7 +172,7 @@ export function AskInvestorView({
                   {msg.role === 'assistant' && (
                     <div className="flex items-center gap-2">
                       <span className="inline-flex items-center gap-1 rounded bg-slate-200/80 px-2 py-0.5 text-[11px] font-semibold text-navy-900">
-                        AI 依據歷史紀錄整理
+                        {engineLabel[msg.engine ?? 'local']}
                       </span>
                       <span className="text-[11px] text-slate-400">
                         非創作者即時回覆 · 請點擊下方引用核對原文
@@ -155,6 +180,12 @@ export function AskInvestorView({
                     </div>
                   )}
 
+                  {msg.pending ? (
+                    <div className="inline-flex items-center gap-2 rounded-2xl rounded-tl-sm border border-slate-200 bg-white px-4 py-3.5 text-sm text-slate-500 shadow-2xs">
+                      <Loader2 className="h-4 w-4 animate-spin text-navy-700" />
+                      正在根據原文整理回答…
+                    </div>
+                  ) : (
                   <div
                     className={`rounded-2xl px-4 py-3.5 text-sm leading-relaxed ${
                       msg.role === 'user'
@@ -170,6 +201,7 @@ export function AskInvestorView({
                       </p>
                     ))}
                   </div>
+                  )}
 
                   {/* Clickable Source Citations */}
                   {msg.role === 'assistant' && msg.citations && msg.citations.length > 0 && (
@@ -245,6 +277,7 @@ export function AskInvestorView({
                 key={q}
                 type="button"
                 onClick={() => onSubmitQuestion(q)}
+                    disabled={isAnswering}
                 className="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-navy-700 hover:text-navy-900"
               >
                 {q}
@@ -265,7 +298,7 @@ export function AskInvestorView({
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault()
-                  if (questionInput.trim()) {
+                  if (questionInput.trim() && !isAnswering) {
                     onSubmitQuestion(questionInput)
                   }
                 }
@@ -276,7 +309,7 @@ export function AskInvestorView({
             />
             <button
               type="submit"
-              disabled={!questionInput.trim()}
+              disabled={!questionInput.trim() || isAnswering}
               className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-navy-900 px-4 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-navy-800 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Send className="h-4 w-4" />
@@ -285,7 +318,9 @@ export function AskInvestorView({
           </div>
           <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400">
             <span>Enter 送出 · Shift + Enter 換行</span>
-            <span>本機檢索示範 · 回答不構成投資建議</span>
+            <span>
+              {aiStatus.enabled ? 'OpenAI 依據原文回答' : '本機檢索示範'} · 回答不構成投資建議
+            </span>
           </div>
         </form>
       </section>
@@ -350,6 +385,7 @@ export function AskInvestorView({
           <button
             type="button"
             onClick={() => onSubmitQuestion(boundaryQuestion)}
+            disabled={isAnswering}
             className="mt-3 flex w-full items-center justify-between gap-2 rounded-lg border border-dashed border-slate-300 bg-slate-50/80 px-3 py-2.5 text-left text-xs font-medium text-slate-700 transition-colors hover:border-navy-700 hover:bg-white hover:text-navy-900"
           >
             <span>{boundaryQuestion}</span>

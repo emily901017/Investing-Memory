@@ -51,6 +51,13 @@ export interface ChatMessage {
   citations?: string[]
   insufficientEvidence?: boolean
   timestamp: string
+  /** 等待 AI 回覆中 */
+  pending?: boolean
+  /**
+   * 回答來源：ai = OpenAI 依據原文生成；local = 本機規則；
+   * guardrail = 本機安全檢查直接拒答；fallback = AI 失敗後改用本機規則
+   */
+  engine?: 'ai' | 'local' | 'guardrail' | 'fallback'
 }
 
 export type ActiveTab = 'dashboard' | 'thesis' | 'ask' | 'creator'

@@ -163,20 +163,22 @@ function answerSingleRecord(target: DecisionRecord, sorted: DecisionRecord[]): G
   }
 }
 
-export function generateGroundedAnswer(
+/**
+ * 安全檢查：AI 模式與本機模式共用。
+ * 回傳拒答內容表示這個問題不該被回答（也不該送到外部模型）；回傳 null 表示可以繼續。
+ */
+export function checkGuardrails(
   rawQuestion: string,
   records: DecisionRecord[],
   context: AnswerContext
-): GroundedAnswer {
-  const { stock, allStocks } = context
+): GroundedAnswer | null {
   const question = rawQuestion.trim()
-  if (!question || records.length === 0) {
+  const { stock, allStocks } = context
+  const sorted = [...records].sort((a, b) => a.date.localeCompare(b.date))
+
+  if (!question || sorted.length === 0) {
     return insufficient('目前的歷史決策紀錄沒有足夠資料可以回答這個問題。')
   }
-
-  const sorted = [...records].sort((a, b) => a.date.localeCompare(b.date))
-  const first = sorted[0]
-  const latest = sorted[sorted.length - 1]
 
   // 0. 問到另一支追蹤中的股票：請使用者切換，而不是拿目前標的的紀錄回答
   const otherStock = allStocks.find(
@@ -206,6 +208,53 @@ export function generateGroundedAnswer(
       `目前的歷史決策紀錄中，沒有任何與「${trade[0]}」相關的交易、持股或績效資料。\n\n這個知識庫保存的是投資觀點、判斷理由與信心程度，而不是實際交易紀錄；因此無法確認是否發生過「${trade[0]}」，系統也不會替創作者推測。\n\n如果你想了解的是觀點如何改變，可以詢問「${stock.suggestedQuestions[0]}」。`
     )
   }
+
+  // 3. 紀錄中不存在的日期
+  const dateTarget = findDateTarget(question, sorted)
+  if (dateTarget && !dateTarget.record) {
+    return insufficient(
+      `目前的歷史決策紀錄中沒有 ${dateTarget.label} 的紀錄。現有紀錄的日期為：${sorted
+        .map((r) => formatDateSlash(r.date))
+        .join('、')}。`
+    )
+  }
+
+  // 4. 紀錄中從未出現的立場（例如問「為什麼轉為看空」，但從來沒有看空過）
+  const mentionedStances = (Object.keys(stanceConfig) as Stance[]).filter((s) =>
+    question.includes(stanceConfig[s].label)
+  )
+  if (mentionedStances.length === 1 && !/不再|不看好/.test(question)) {
+    const stance = mentionedStances[0]
+    if (!sorted.some((r) => r.stance === stance)) {
+      return insufficient(
+        `目前的歷史決策紀錄中，從未出現「${stanceConfig[stance].label}」的立場。\n\n現有紀錄的立場依序為：${sorted
+          .map((r) => `${formatDateSlash(r.date)}「${stanceLabel(r)}」`)
+          .join(' → ')}。系統不會推測紀錄中不存在的判斷。`
+      )
+    }
+  }
+
+  return null
+}
+
+export function generateGroundedAnswer(
+  rawQuestion: string,
+  records: DecisionRecord[],
+  context: AnswerContext
+): GroundedAnswer {
+  const { stock } = context
+  const question = rawQuestion.trim()
+  if (!question || records.length === 0) {
+    return insufficient('目前的歷史決策紀錄沒有足夠資料可以回答這個問題。')
+  }
+
+  const sorted = [...records].sort((a, b) => a.date.localeCompare(b.date))
+  const first = sorted[0]
+  const latest = sorted[sorted.length - 1]
+
+  // 0–2. 安全檢查：其他標的、範圍外主題、交易行為、不存在的日期或立場
+  const blocked = checkGuardrails(question, sorted, context)
+  if (blocked) return blocked
 
   // 3. 信心程度（優先於立場轉變，避免「為什麼信心下降」被當成一般轉變問題）
   if (/信心|把握|幾成/.test(question)) {
