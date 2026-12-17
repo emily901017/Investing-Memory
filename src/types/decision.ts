@@ -12,6 +12,12 @@ export interface DecisionRecord {
   confidence: number
   originalNote: string
   sourceLabel: string
+  /** 原始內容標題，例如會員文章標題 */
+  sourceTitle?: string
+  /** 原始內容類型，例如「會員專欄文章」「影片逐字稿」 */
+  sourceType?: string
+  /** 原文中的代表性摘句（必須是原文逐字內容） */
+  excerpt?: string
   isUserCreated?: boolean
 }
 
