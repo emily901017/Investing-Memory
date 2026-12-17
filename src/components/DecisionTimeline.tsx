@@ -90,7 +90,7 @@ export function DecisionTimeline({
 
               {!compact && (
                 <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-500">
-                  原文摘錄：「{record.originalNote}」
+                  原文摘錄：「{record.excerpt ?? record.originalNote}」
                 </p>
               )}
 

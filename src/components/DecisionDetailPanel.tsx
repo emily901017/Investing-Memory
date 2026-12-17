@@ -1,8 +1,11 @@
+import { useEffect, useState } from 'react'
 import {
   AlertTriangle,
   BookOpen,
   Calendar,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ExternalLink,
   FileText,
   Sparkles,
@@ -27,9 +30,22 @@ export function DecisionDetailPanel({
   onClose,
   onViewInTimeline,
 }: DecisionDetailPanelProps) {
+  const [expanded, setExpanded] = useState(false)
+
+  // 切換到另一筆紀錄時，原文回到收合狀態
+  useEffect(() => {
+    setExpanded(false)
+  }, [record?.id])
+
   if (!record) return null
 
   const cfg = stanceConfig[record.stance]
+  const paragraphs = record.originalNote
+    .split(/\n+/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+  const charCount = record.originalNote.replace(/\s/g, '').length
+  const canCollapse = charCount > 160
 
   const panelBody = (
     <div className="flex h-full flex-col bg-white">
@@ -166,9 +182,53 @@ export function DecisionDetailPanel({
             </span>
           </div>
 
-          <blockquote className="mt-3 border-l-2 border-navy-700 pl-3 text-sm leading-relaxed text-slate-800">
-            「{record.originalNote}」
-          </blockquote>
+          {record.sourceTitle && (
+            <div className="mt-3">
+              {record.sourceType && (
+                <div className="text-[11px] font-medium text-slate-500">
+                  {record.sourceType}
+                </div>
+              )}
+              <h3 className="mt-0.5 text-sm font-bold leading-snug text-navy-900">
+                {record.sourceTitle}
+              </h3>
+            </div>
+          )}
+
+          <div className="relative mt-3">
+            <blockquote
+              className={`space-y-3 border-l-2 border-navy-700 pl-3 text-sm leading-relaxed text-slate-800 ${
+                canCollapse && !expanded ? 'max-h-56 overflow-hidden' : ''
+              }`}
+            >
+              {paragraphs.map((para, idx) => (
+                <p key={idx}>{para}</p>
+              ))}
+            </blockquote>
+            {canCollapse && !expanded && (
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-slate-50 to-transparent" />
+            )}
+          </div>
+
+          {canCollapse && (
+            <button
+              type="button"
+              onClick={() => setExpanded((v) => !v)}
+              className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-navy-700 hover:underline"
+            >
+              {expanded ? (
+                <>
+                  <ChevronUp className="h-3.5 w-3.5" />
+                  收合原文
+                </>
+              ) : (
+                <>
+                  <ChevronDown className="h-3.5 w-3.5" />
+                  展開全文（約 {charCount} 字）
+                </>
+              )}
+            </button>
+          )}
 
           <div className="mt-3 flex items-center justify-between border-t border-slate-200/80 pt-2.5 text-[11px] text-slate-500">
             <span className="inline-flex items-center gap-1">

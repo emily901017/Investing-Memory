@@ -109,6 +109,7 @@ export function createRecordFromDraft(
     risks: draft.risks.map((r) => r.trim()).filter(Boolean),
     originalNote: draft.originalNote.trim(),
     sourceLabel: '原始決策紀錄',
+    sourceType: '創作者工作區筆記',
     isUserCreated: true,
   }
 }
